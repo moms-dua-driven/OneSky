@@ -25,11 +25,21 @@
 - `src/preload/api.ts`, `src/preload/index.ts`, `src/ui/*`: `suspendMinutes` in `AppState`, `onOpenDialog`, suspend selector in Accounts dialog (Off / 1 minute (testing) / 30 minutes), dimmed title for suspended tabs.
 - Typecheck, build, and headless smoke tests of shortcut parser, store settings, and lazy load / idle unload / click reload pass. Shortcut parser caught and fixed an `isAutoRepeat` guard bug.
 
+## Phase 4 — Done
+- `src/main/url.ts`: `parseSignInLink` accepts only `https://claude.ai/` URLs (rejects `http:`, other hosts/ports, userinfo, non-http(s), control characters). `handleExternalNavigation` and `openExternalWebUrl` unchanged: non-claude.ai main-frame navigations and external popups go to the default browser; other schemes are blocked.
+- `src/main/tab.ts`, `src/main/tab-manager.ts`, `src/main/accounts.ts`: `openSignInLink(accountId, url)` opens a new tab in the chosen account's partition with `persistUrl = false`, so `data.json` stores `https://claude.ai` instead of the link and `did-navigate` does not record it; the link is never saved or logged. Same-account `target=_blank` popups open as a new tab of that account instead of the external browser.
+- `src/main/ipc.ts`, `src/preload/api.ts`, `src/preload/index.ts`: `open-sign-in-link` channel with sender, account id, and strict URL validation; error text never includes the link.
+- `src/ui/index.html`, `src/ui/main.ts`, `src/ui/styles.css`: "Sign-in link" button opens a box with account selector and URL field; invalid input shows `Only https://claude.ai/ links are allowed`; field cleared on success; dialog detaches the active view via `openDialog`.
+- `src/main/session.ts`: `will-download` registered once per session (`WeakSet`), shows a native save dialog (`dialog.showSaveDialogSync` with `item.getFilename()`), saves to the chosen path or cancels.
+- `src/main/context-menu.ts`: right-click menu with cut / copy / paste / selectAll roles enabled from `params.isEditable` and `params.selectionText`; attached to claude.ai views in `src/main/view.ts`. Uploads use the native `<input type="file">` chooser already provided by `WebContentsView`.
+- Existing clipboard-only permission handlers (`clipboard-read`, `clipboard-sanitized-write` from `https://claude.ai`, all others denied) verified by smoke test.
+- Typecheck, build, and headless smoke tests of sign-in URL validation, sign-in tab partition/persistence, external links, permissions, download save dialog, and popup routing pass.
+
 ## Left (later phases)
-- Sign-in link box, files (upload/download/save dialog/context menu).
 - Search all accounts (`Ctrl+Shift+F`; `LIBRARY_SEARCH_URL` and `SEARCH_BOX_SELECTOR` still needed from user).
 - Memory notes (`safeStorage`), app lock (`Ctrl+Shift+L`, scrypt).
 
 ## Known problems
 - GUI launch could not be verified in this environment: nixpkgs Electron crashed on GPU/zygote init (`GPU process isn't usable. Goodbye.`) even with `--no-sandbox --disable-gpu --ozone-platform=x11`. Needs manual check on a real desktop (NixOS and Windows 10).
 - Account sign-in persistence, logout storage clearing, drag reorder, dialogs, restart restore, 1-minute suspend, and shortcuts inside claude.ai need manual verification on a real desktop. In particular, whether Chromium lets `before-input-event` capture `Ctrl+Tab`/`Ctrl+Shift+Tab` before browser-level handling must be checked on NixOS and Windows 10.
+- Phase 4 items need manual check on a real desktop: pasted sign-in link signing in only the chosen account, file upload via the native picker, save dialog on download, right-click cut/copy/paste/select all, and outside links opening in the default browser. File System Access API (`showOpenFilePicker` etc.) stays denied by the clipboard-only permission rule; uploads rely on `<input type="file">`.

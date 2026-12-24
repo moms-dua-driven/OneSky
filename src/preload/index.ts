@@ -39,6 +39,7 @@ const api: ClaudeTabsApi = {
   setAccountColor: (id, color) => call('set-account-color', id, color),
   logoutAccount: (id) => call('logout-account', id),
   deleteAccount: (id) => call('delete-account', id),
+  openSignInLink: (accountId, url) => call('open-sign-in-link', accountId, url),
   setSuspendMinutes: (minutes) => call('set-suspend-minutes', minutes),
   setOverlayOpen: (open) => call('set-overlay-open', open),
 };

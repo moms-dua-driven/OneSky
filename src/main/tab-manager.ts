@@ -20,6 +20,7 @@ export class TabManager {
     private readonly onChange: () => void,
     private readonly onPersist: (tabs: SavedTab[]) => void,
     private readonly onViewCreated: (webContents: WebContents) => void,
+    private readonly onAllowedPopup: (accountId: string, url: string) => void,
     private suspendMinutes: number | null,
   ) {}
 
@@ -71,7 +72,20 @@ export class TabManager {
     this.onChange();
   }
 
-  select(id: string): void {
+  /** Opens a pasted sign-in link in a new tab of the chosen account; its URL is never persisted. */
+  openSignInLink(accountId: string, url: string): void {
+    const account = this.getAccount(accountId);
+    if (!account) {
+      throw new Error('Unknown account');
+    }
+    const tab = createUnloadedTab(`tab-${++this.idCounter}`, account.id, START_URL, account.name, false);
+    this.tabs.push(tab);
+    this.select(tab.id, url);
+    this.persist();
+    this.onChange();
+  }
+
+  select(id: string, loadUrl?: string): void {
     const tab = this.tabs.find((item) => item.id === id);
     if (!tab) {
       throw new Error('Unknown tab');
@@ -79,7 +93,7 @@ export class TabManager {
     this.detach();
     this.clearTimer(id);
     this.activeId = id;
-    this.ensureView(tab);
+    this.ensureView(tab, loadUrl);
     this.lastViewedAt.set(id, Date.now());
     this.scheduleTimers();
     this.attach();
@@ -256,7 +270,7 @@ export class TabManager {
     return tab;
   }
 
-  private ensureView(tab: Tab): void {
+  private ensureView(tab: Tab, startUrl?: string): void {
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       return;
     }
@@ -267,9 +281,14 @@ export class TabManager {
     loadTabView(
       tab,
       account,
-      this.onChange,
-      () => this.persist(),
-      this.onViewCreated,
+      {
+        win: this.win,
+        onChange: this.onChange,
+        onUrlChanged: () => this.persist(),
+        onViewCreated: this.onViewCreated,
+        onAllowedPopup: (url) => this.onAllowedPopup(tab.accountId, url),
+      },
+      startUrl,
     );
   }
 

@@ -40,6 +40,7 @@ export interface ClaudeTabsApi {
   setAccountColor(id: string, color: string): Promise<void>;
   logoutAccount(id: string): Promise<void>;
   deleteAccount(id: string): Promise<void>;
+  openSignInLink(accountId: string, url: string): Promise<void>;
   setSuspendMinutes(minutes: number | null): Promise<void>;
   setOverlayOpen(open: boolean): Promise<void>;
 }

@@ -21,6 +21,7 @@ const backBtn = document.getElementById('back') as HTMLButtonElement | null;
 const forwardBtn = document.getElementById('forward') as HTMLButtonElement | null;
 const reloadBtn = document.getElementById('reload') as HTMLButtonElement | null;
 const newTabBtn = document.getElementById('new-tab') as HTMLButtonElement | null;
+const signInBtn = document.getElementById('signin-btn') as HTMLButtonElement | null;
 const accountsBtn = document.getElementById('accounts-btn') as HTMLButtonElement | null;
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -360,6 +361,57 @@ function openNewTabDialog(): Promise<void> {
   });
 }
 
+function openSignInLinkDialog(): Promise<void> {
+  return openDialog(() => {
+    if (!dialog || !api) {
+      return;
+    }
+    dialog.append(el('h2', undefined, 'Open sign-in link'));
+    dialog.append(el('p', undefined, 'Paste a https://claude.ai/ sign-in link. It opens in a new tab of the chosen account and is never saved or logged.'));
+    addErrorLine();
+
+    const accountSelect = el('select');
+    for (const account of state.accounts) {
+      const option = el('option', undefined, account.name);
+      option.value = account.id;
+      accountSelect.append(option);
+    }
+    accountSelect.value = activeTab()?.accountId ?? state.accounts[0]?.id ?? '';
+
+    const accountForm = el('div', 'dialog-form');
+    accountForm.append(el('span', undefined, 'Account'), accountSelect);
+    dialog.append(accountForm);
+
+    const linkInput = el('input');
+    linkInput.type = 'url';
+    linkInput.placeholder = 'https://claude.ai/...';
+    linkInput.spellcheck = false;
+    const linkForm = el('div', 'dialog-form');
+    linkForm.append(linkInput);
+    dialog.append(linkForm);
+
+    const actions = el('div', 'dialog-actions');
+    const openLink = button('Open link');
+    openLink.addEventListener('click', () => {
+      void (async () => {
+        try {
+          await api!.openSignInLink(accountSelect.value, linkInput.value);
+          linkInput.value = '';
+          await closeDialog();
+        } catch {
+          if (errorEl) {
+            errorEl.textContent = 'Only https://claude.ai/ links are allowed';
+          }
+        }
+      })();
+    });
+    const cancel = button('Close');
+    cancel.addEventListener('click', () => void run(closeDialog));
+    actions.append(openLink, cancel);
+    dialog.append(actions);
+  });
+}
+
 function openAccountsDialog(): Promise<void> {
   return openDialog(buildAccountsDialog);
 }
@@ -389,6 +441,7 @@ async function start(): Promise<void> {
     }
   });
   newTabBtn?.addEventListener('click', () => void run(openNewTabDialog));
+  signInBtn?.addEventListener('click', () => void run(openSignInLinkDialog));
   accountsBtn?.addEventListener('click', () => void run(openAccountsDialog));
 
   state = await api.getState();

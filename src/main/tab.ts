@@ -1,8 +1,8 @@
-import type { WebContents, WebContentsView } from 'electron';
+import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
 import type { TabInfo } from '../preload/api';
 import type { AccountRecord } from './store';
 import { isAllowedOrigin } from './url';
-import { createAccountView } from './view';
+import { createAccountView, type ViewCallbacks } from './view';
 
 export interface Tab {
   readonly id: string;
@@ -10,16 +10,32 @@ export interface Tab {
   view: WebContentsView | null;
   title: string;
   url: string;
+  /** False for tabs opened from a pasted sign-in link, whose URL must never be saved. */
+  readonly persistUrl: boolean;
   getInfo(accountName: string, color: string, active: boolean): TabInfo;
 }
 
-export function createUnloadedTab(id: string, accountId: string, url: string, title: string): Tab {
+export interface LoadTabViewHooks extends ViewCallbacks {
+  win: BrowserWindow;
+  onChange: () => void;
+  onUrlChanged: () => void;
+  onViewCreated: (webContents: WebContents) => void;
+}
+
+export function createUnloadedTab(
+  id: string,
+  accountId: string,
+  url: string,
+  title: string,
+  persistUrl = true,
+): Tab {
   return {
     id,
     accountId,
     view: null,
     title,
     url,
+    persistUrl,
     getInfo(accountName: string, color: string, active: boolean): TabInfo {
       const contents = this.view?.webContents;
       const alive = !!contents && !contents.isDestroyed();
@@ -41,25 +57,24 @@ export function createUnloadedTab(id: string, accountId: string, url: string, ti
 export function loadTabView(
   tab: Tab,
   account: AccountRecord,
-  onChange: () => void,
-  onUrlChanged: () => void,
-  onViewCreated: (webContents: WebContents) => void,
+  hooks: LoadTabViewHooks,
+  startUrl: string = tab.url,
 ): WebContentsView {
-  const view = createAccountView(account.partition, tab.url);
+  const view = createAccountView(account.partition, startUrl, hooks.win, hooks);
   tab.view = view;
 
   view.webContents.on('page-title-updated', (_event, title) => {
     tab.title = title;
-    onChange();
+    hooks.onChange();
   });
   view.webContents.on('did-navigate', (_event, url) => {
-    if (isAllowedOrigin(url)) {
+    if (isAllowedOrigin(url) && tab.persistUrl) {
       tab.url = url;
-      onUrlChanged();
+      hooks.onUrlChanged();
     }
-    onChange();
+    hooks.onChange();
   });
-  onViewCreated(view.webContents);
+  hooks.onViewCreated(view.webContents);
 
   return view;
 }

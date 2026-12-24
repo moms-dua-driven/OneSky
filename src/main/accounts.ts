@@ -22,6 +22,7 @@ export class AccountController {
       () => this.notifyState(),
       () => this.save(),
       (webContents) => this.attachShortcutsTo(webContents),
+      (accountId, url) => this.tabs.create(accountId, url),
       this.data.suspendMinutes,
     );
     this.tabs.openInitial(this.data.tabs);
@@ -45,6 +46,10 @@ export class AccountController {
     this.data.suspendMinutes = minutes;
     this.save();
     this.tabs.setSuspendMinutes(minutes);
+  }
+
+  openSignInLink(accountId: string, url: string): void {
+    this.tabs.openSignInLink(accountId, url);
   }
 
   addAccount(name: string, color: string): void {

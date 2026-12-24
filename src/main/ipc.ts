@@ -2,6 +2,7 @@ import { ipcMain, type BrowserWindow } from 'electron';
 import type { AppState, DialogKind } from '../preload/api';
 import type { AccountController } from './accounts';
 import { isValidHexColor } from './store';
+import { parseSignInLink } from './url';
 
 export const STATE_UPDATED = 'state-updated';
 export const OPEN_DIALOG = 'open-dialog';
@@ -66,6 +67,13 @@ export function registerIpc(win: BrowserWindow, controller: AccountController): 
       throw new Error('Invalid suspend interval');
     }
     controller.setSuspendMinutes(minutes);
+  });
+  handle('open-sign-in-link', ([accountId, url]) => {
+    const link = parseSignInLink(url);
+    if (!link) {
+      throw new Error('Only https://claude.ai/ links are allowed');
+    }
+    controller.openSignInLink(requireId(accountId), link);
   });
   handle('set-overlay-open', ([open]) => {
     if (typeof open !== 'boolean') {
