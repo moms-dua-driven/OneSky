@@ -1,0 +1,71 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1e1f22;
+  color: #e6e6e6;
+  font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#tabbar {
+  display: flex;
+  align-items: stretch;
+  height: 40px;
+  background: #2b2d31;
+  border-bottom: 1px solid #17181a;
+  user-select: none;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 160px;
+  max-width: 280px;
+  flex: 1 1 0;
+  padding: 0 12px;
+  border: 0;
+  border-right: 1px solid #1e1f22;
+  background: transparent;
+  color: #c4c6cc;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.tab.active {
+  background: #1e1f22;
+  color: #ffffff;
+}
+
+.tab:focus-visible {
+  outline: 2px solid #6ca4ff;
+  outline-offset: -2px;
+}
+
+.tab-color {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.tab-account {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.tab-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #9a9da6;
+}
+
+.tab.active .tab-title {
+  color: #d4d6dc;
+}

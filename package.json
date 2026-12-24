@@ -1,0 +1,17 @@
+{
+  "name": "claude-tabs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-style tabs for multiple Claude accounts",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json && node scripts/copy-static.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.ui.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "45.4.1",
+    "typescript": "^5.9.0"
+  }
+}
