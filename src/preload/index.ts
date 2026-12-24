@@ -1,22 +1,35 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ClaudeTabsApi, TabInfo } from './api';
+import type { AppState, ClaudeTabsApi } from './api';
 
-const TABS_UPDATED = 'tabs-updated';
+const STATE_UPDATED = 'state-updated';
+
+const call = (channel: string, ...args: unknown[]): Promise<void> =>
+  ipcRenderer.invoke(channel, ...args) as Promise<void>;
 
 const api: ClaudeTabsApi = {
-  getTabs: () => ipcRenderer.invoke('get-tabs') as Promise<TabInfo[]>,
-  selectTab: (index: number) => {
-    ipcRenderer.send('select-tab', index);
-  },
-  onTabsUpdated: (listener: (tabs: TabInfo[]) => void) => {
-    const wrapped = (_event: unknown, tabs: TabInfo[]): void => {
-      listener(tabs);
+  getState: () => ipcRenderer.invoke('get-state') as Promise<AppState>,
+  onStateUpdated: (listener: (state: AppState) => void) => {
+    const wrapped = (_event: unknown, state: AppState): void => {
+      listener(state);
     };
-    ipcRenderer.on(TABS_UPDATED, wrapped);
+    ipcRenderer.on(STATE_UPDATED, wrapped);
     return () => {
-      ipcRenderer.removeListener(TABS_UPDATED, wrapped);
+      ipcRenderer.removeListener(STATE_UPDATED, wrapped);
     };
   },
+  selectTab: (id) => call('select-tab', id),
+  closeTab: (id) => call('close-tab', id),
+  reorderTab: (fromIndex, toIndex) => call('reorder-tab', fromIndex, toIndex),
+  newTab: (accountId) => call('new-tab', accountId),
+  goBack: (tabId) => call('go-back', tabId),
+  goForward: (tabId) => call('go-forward', tabId),
+  reload: (tabId) => call('reload', tabId),
+  addAccount: (name, color) => call('add-account', name, color),
+  renameAccount: (id, name) => call('rename-account', id, name),
+  setAccountColor: (id, color) => call('set-account-color', id, color),
+  logoutAccount: (id) => call('logout-account', id),
+  deleteAccount: (id) => call('delete-account', id),
+  setOverlayOpen: (open) => call('set-overlay-open', open),
 };
 
 contextBridge.exposeInMainWorld('claudeTabs', api);

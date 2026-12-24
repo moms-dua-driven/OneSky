@@ -1,9 +1,9 @@
 import { WebContentsView } from 'electron';
 import { START_URL } from './constants';
 import { getAccountSession } from './session';
-import { handleExternalNavigation, openExternalWebUrl } from './url';
+import { handleExternalNavigation, isAllowedOrigin, openExternalWebUrl } from './url';
 
-export function createAccountView(partition: string): WebContentsView {
+export function createAccountView(partition: string, startUrl: string = START_URL): WebContentsView {
   const view = new WebContentsView({
     webPreferences: {
       session: getAccountSession(partition),
@@ -21,6 +21,6 @@ export function createAccountView(partition: string): WebContentsView {
     return { action: 'deny' };
   });
 
-  void webContents.loadURL(START_URL);
+  void webContents.loadURL(isAllowedOrigin(startUrl) ? startUrl : START_URL);
   return view;
 }

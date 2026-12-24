@@ -1,37 +1,75 @@
 import { ipcMain, type BrowserWindow } from 'electron';
-import type { TabInfo } from '../preload/api';
+import type { AppState } from '../preload/api';
+import type { AccountController } from './accounts';
+import { isValidHexColor } from './store';
 
-export const TABS_UPDATED = 'tabs-updated';
+export const STATE_UPDATED = 'state-updated';
 
-export function registerIpc(
-  win: BrowserWindow,
-  getTabs: () => TabInfo[],
-  selectTab: (index: number) => void,
-): void {
-  const isAppSender = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean => {
-    return !win.isDestroyed() && event.sender === win.webContents;
+function requireName(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new Error('Invalid name');
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > 60) {
+    throw new Error('Invalid name');
+  }
+  return trimmed;
+}
+
+function requireColor(value: unknown): string {
+  if (typeof value !== 'string' || !isValidHexColor(value)) {
+    throw new Error('Invalid color');
+  }
+  return value;
+}
+
+function requireId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(value)) {
+    throw new Error('Invalid id');
+  }
+  return value;
+}
+
+function requireIndex(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new Error('Invalid index');
+  }
+  return value;
+}
+
+export function registerIpc(win: BrowserWindow, controller: AccountController): void {
+  const handle = (channel: string, fn: (args: unknown[]) => unknown): void => {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (win.isDestroyed() || event.sender !== win.webContents) {
+        throw new Error('Unauthorized sender');
+      }
+      return fn(args);
+    });
   };
 
-  ipcMain.handle('get-tabs', (event) => {
-    if (!isAppSender(event)) {
-      throw new Error('Unauthorized sender');
+  handle('get-state', () => controller.getState());
+  handle('select-tab', ([id]) => controller.tabs.select(requireId(id)));
+  handle('close-tab', ([id]) => controller.tabs.close(requireId(id)));
+  handle('reorder-tab', ([from, to]) => controller.tabs.reorder(requireIndex(from), requireIndex(to)));
+  handle('new-tab', ([accountId]) => controller.tabs.create(requireId(accountId)));
+  handle('go-back', ([id]) => controller.tabs.goBack(requireId(id)));
+  handle('go-forward', ([id]) => controller.tabs.goForward(requireId(id)));
+  handle('reload', ([id]) => controller.tabs.reload(requireId(id)));
+  handle('add-account', ([name, color]) => controller.addAccount(requireName(name), requireColor(color)));
+  handle('rename-account', ([id, name]) => controller.renameAccount(requireId(id), requireName(name)));
+  handle('set-account-color', ([id, color]) => controller.setAccountColor(requireId(id), requireColor(color)));
+  handle('logout-account', ([id]) => controller.logoutAccount(requireId(id)));
+  handle('delete-account', ([id]) => controller.deleteAccount(requireId(id)));
+  handle('set-overlay-open', ([open]) => {
+    if (typeof open !== 'boolean') {
+      throw new Error('Invalid overlay state');
     }
-    return getTabs();
-  });
-
-  ipcMain.on('select-tab', (event, index: unknown) => {
-    if (!isAppSender(event)) {
-      return;
-    }
-    if (typeof index !== 'number' || !Number.isInteger(index)) {
-      return;
-    }
-    selectTab(index);
+    controller.tabs.setOverlayOpen(open);
   });
 }
 
-export function pushTabs(win: BrowserWindow, tabs: TabInfo[]): void {
+export function pushState(win: BrowserWindow, state: AppState): void {
   if (!win.isDestroyed()) {
-    win.webContents.send(TABS_UPDATED, tabs);
+    win.webContents.send(STATE_UPDATED, state);
   }
 }

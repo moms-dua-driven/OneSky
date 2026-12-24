@@ -7,7 +7,19 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <nav id="tabbar" aria-label="Tabs"></nav>
+  <nav id="tabbar" aria-label="Tabs">
+    <div id="tabs" role="tablist"></div>
+    <div id="controls">
+      <button id="back" class="control" type="button" title="Back" aria-label="Back">&#9664;</button>
+      <button id="forward" class="control" type="button" title="Forward" aria-label="Forward">&#9654;</button>
+      <button id="reload" class="control" type="button" title="Reload" aria-label="Reload">&#8635;</button>
+      <button id="new-tab" class="control" type="button" title="New tab" aria-label="New tab">+</button>
+      <button id="accounts-btn" class="control accounts-button" type="button">Accounts</button>
+    </div>
+  </nav>
+  <div id="overlay" hidden>
+    <div id="dialog" role="dialog" aria-modal="true"></div>
+  </div>
   <script defer src="./main.js"></script>
 </body>
 </html>

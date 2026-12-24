@@ -9,11 +9,21 @@
 - Security: claude.ai views `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, no preload/scripts; main window same flags; `will-navigate` + `will-redirect` main-frame URL checks (only `https://claude.ai` allowed, external http(s) opened in default browser, others blocked); `setWindowOpenHandler` denies popups; clipboard-only permissions for claude.ai; typed preload API with sender/argument checks.
 - Typecheck and build pass.
 
+## Phase 2 — Done
+- `src/main/store.ts`: single `data.json` in `app.getPath('userData')` with `version: 1`, accounts and saved tabs. Safe write (temp file + rename; remove target before rename on Windows). First run seeds `account-1` / `account-2` with `persist:account-1` / `persist:account-2`, preserving Phase 1 sessions. Only account metadata and Electron-reported tab URL stored.
+- `src/main/accounts.ts`: add, rename, recolor, log out, delete accounts. Logout closes that account's tabs, calls `clearStorageData()` on its partition only, opens a fresh `https://claude.ai` tab. Delete confirms, removes account, closes its tabs, clears its storage; last account cannot be deleted.
+- `src/main/tab-manager.ts`, `src/main/tab.ts`, `src/main/view.ts`: multiple tabs per account, new tab account picker, close, HTML drag-to-reorder, select, back/forward/reload with navigation state. Startup restores saved tabs (account + origin-checked URL). Lazy load / suspend remain Phase 3.
+- `src/main/ipc.ts`, `src/preload/api.ts`, `src/preload/index.ts`: typed `getState` + `onStateUpdated` push and command API; every channel checks `event.sender === win.webContents` and validates name/color/id/index/boolean.
+- `src/ui/*`: tab bar with color/account/title/close, nav controls, account and new-tab dialogs. Opening a dialog calls `setOverlayOpen(true)` so the active `WebContentsView` is detached; reattached on close. Build cleans `dist`, compiles UI as plain script (strips type-only `export {}`).
+- Typecheck, build, and headless smoke tests of store and URL rules pass.
+
 ## Left (later phases)
-- Accounts management and single JSON store (`version` field, safe temp+rename write).
-- Tabs: new/close/reorder, back/forward/reload, shortcuts.
-- Restore/suspend, sign-in link box, files, search all accounts, memory notes, app lock.
+- Restore and suspend (lazy load on first view, 30-min unload, configurable).
+- Keyboard shortcuts (must work while typing inside claude.ai).
+- Sign-in link box, files (upload/download/save dialog/context menu).
+- Search all accounts (`LIBRARY_SEARCH_URL` and `SEARCH_BOX_SELECTOR` still needed from user).
+- Memory notes (`safeStorage`), app lock (scrypt).
 
 ## Known problems
 - GUI launch could not be verified in this environment: nixpkgs Electron crashed on GPU/zygote init (`GPU process isn't usable. Goodbye.`) even with `--no-sandbox --disable-gpu --ozone-platform=x11`. Needs manual check on a real desktop (NixOS and Windows 10).
-- Claude sign-in and persistence of two accounts after restart need manual verification.
+- Account sign-in persistence, logout storage clearing, drag reorder, and dialogs need manual verification.
