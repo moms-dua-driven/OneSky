@@ -1,7 +1,7 @@
 import { BrowserWindow } from 'electron';
 import * as path from 'node:path';
 import { AccountController } from './accounts';
-import { pushState, registerIpc } from './ipc';
+import { pushOpenDialog, pushState, registerIpc } from './ipc';
 
 export function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -18,7 +18,12 @@ export function createMainWindow(): BrowserWindow {
     },
   });
 
-  const controller = new AccountController(win, (state) => pushState(win, state));
+  const controller = new AccountController(
+    win,
+    (state) => pushState(win, state),
+    (dialog) => pushOpenDialog(win, dialog),
+  );
+  controller.attachShortcutsTo(win.webContents);
   registerIpc(win, controller);
 
   win.on('resize', () => controller.tabs.layout());

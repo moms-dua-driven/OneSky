@@ -89,6 +89,10 @@ input:focus-visible {
   color: #d4d6dc;
 }
 
+.tab.unloaded .tab-title {
+  opacity: 0.55;
+}
+
 .tab-close {
   flex: 0 0 auto;
   width: 20px;

@@ -5,6 +5,7 @@ import { START_URL } from './constants';
 import { isAllowedOrigin } from './url';
 
 export const DATA_VERSION = 1;
+export const DEFAULT_SUSPEND_MINUTES = 30;
 
 export interface AccountRecord {
   id: string;
@@ -23,6 +24,7 @@ export interface DataFile {
   version: number;
   accounts: AccountRecord[];
   tabs: SavedTab[];
+  suspendMinutes: number | null;
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -43,7 +45,18 @@ export function defaultData(): DataFile {
       { id: 'tab-1', accountId: 'account-1', url: START_URL },
       { id: 'tab-2', accountId: 'account-2', url: START_URL },
     ],
+    suspendMinutes: DEFAULT_SUSPEND_MINUTES,
   };
+}
+
+function parseSuspendMinutes(value: unknown): number | null {
+  if (value === null) {
+    return null;
+  }
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 1440) {
+    return value;
+  }
+  return DEFAULT_SUSPEND_MINUTES;
 }
 
 function isAccountRecord(value: unknown): value is AccountRecord {
@@ -94,7 +107,12 @@ export function loadData(): DataFile {
     }
     const accountIds = new Set(accounts.map((a) => a.id));
     const tabs = rec.tabs.filter(isSavedTab).filter((t) => accountIds.has(t.accountId));
-    return { version: DATA_VERSION, accounts, tabs };
+    return {
+      version: DATA_VERSION,
+      accounts,
+      tabs,
+      suspendMinutes: parseSuspendMinutes(rec.suspendMinutes),
+    };
   } catch {
     return defaultData();
   }

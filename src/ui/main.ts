@@ -9,7 +9,7 @@ declare global {
 const PALETTE = ['#4f8cff', '#e8855b', '#56c596', '#c78bff', '#f2c14e', '#f2789f'] as const;
 
 let api: ClaudeTabsApi | null = null;
-let state: AppState = { accounts: [], tabs: [] };
+let state: AppState = { accounts: [], tabs: [], suspendMinutes: 30 };
 let draggedTabId: string | null = null;
 let suppressClick = false;
 let errorEl: HTMLElement | null = null;
@@ -73,12 +73,14 @@ function renderTabs(): void {
   }
   tabsEl.replaceChildren();
   state.tabs.forEach((tab, index) => {
-    const item = el('button', tab.active ? 'tab active' : 'tab');
+    const item = el('button', `tab${tab.active ? ' active' : ''}${tab.loaded ? '' : ' unloaded'}`);
     item.type = 'button';
     item.draggable = true;
     item.setAttribute('role', 'tab');
     item.setAttribute('aria-selected', String(tab.active));
-    item.title = `${tab.accountName}: ${tab.title}`;
+    item.title = tab.loaded
+      ? `${tab.accountName}: ${tab.title}`
+      : `${tab.accountName}: ${tab.title} (suspended — click to reload)`;
 
     const color = el('span', 'tab-color');
     color.style.backgroundColor = tab.color;
@@ -239,6 +241,31 @@ function buildAccountsDialog(): void {
   }));
   form.append(nameInput, colorInput, add);
   dialog.append(form);
+
+  dialog.append(el('div', 'dialog-section', 'Suspend idle tabs'));
+  const suspendForm = el('div', 'dialog-form');
+  const select = el('select');
+  const choices: Array<[string, string]> = [
+    ['', 'Off'],
+    ['1', '1 minute (testing)'],
+    ['30', '30 minutes'],
+  ];
+  if (state.suspendMinutes !== null && !['1', '30'].includes(String(state.suspendMinutes))) {
+    choices.push([String(state.suspendMinutes), `${state.suspendMinutes} minutes`]);
+  }
+  for (const [value, label] of choices) {
+    const option = el('option', undefined, label);
+    option.value = value;
+    select.append(option);
+  }
+  select.value = state.suspendMinutes === null ? '' : String(state.suspendMinutes);
+  select.addEventListener('change', () => void run(async () => {
+    const minutes = select.value === '' ? null : Number(select.value);
+    await api!.setSuspendMinutes(minutes);
+    await refreshState();
+  }));
+  suspendForm.append(el('span', undefined, 'After'), select, el('span', undefined, 'inactive'));
+  dialog.append(suspendForm);
   addCloseButton();
 }
 
@@ -369,6 +396,9 @@ async function start(): Promise<void> {
   api.onStateUpdated((next) => {
     state = next;
     renderTabs();
+  });
+  api.onOpenDialog((kind) => {
+    void run(() => (kind === 'new-tab' ? openNewTabDialog() : openAccountsDialog()));
   });
 }
 

@@ -1,7 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppState, ClaudeTabsApi } from './api';
+import type { AppState, ClaudeTabsApi, DialogKind } from './api';
 
 const STATE_UPDATED = 'state-updated';
+const OPEN_DIALOG = 'open-dialog';
 
 const call = (channel: string, ...args: unknown[]): Promise<void> =>
   ipcRenderer.invoke(channel, ...args) as Promise<void>;
@@ -17,6 +18,15 @@ const api: ClaudeTabsApi = {
       ipcRenderer.removeListener(STATE_UPDATED, wrapped);
     };
   },
+  onOpenDialog: (listener: (dialog: DialogKind) => void) => {
+    const wrapped = (_event: unknown, dialog: DialogKind): void => {
+      listener(dialog);
+    };
+    ipcRenderer.on(OPEN_DIALOG, wrapped);
+    return () => {
+      ipcRenderer.removeListener(OPEN_DIALOG, wrapped);
+    };
+  },
   selectTab: (id) => call('select-tab', id),
   closeTab: (id) => call('close-tab', id),
   reorderTab: (fromIndex, toIndex) => call('reorder-tab', fromIndex, toIndex),
@@ -29,6 +39,7 @@ const api: ClaudeTabsApi = {
   setAccountColor: (id, color) => call('set-account-color', id, color),
   logoutAccount: (id) => call('logout-account', id),
   deleteAccount: (id) => call('delete-account', id),
+  setSuspendMinutes: (minutes) => call('set-suspend-minutes', minutes),
   setOverlayOpen: (open) => call('set-overlay-open', open),
 };
 

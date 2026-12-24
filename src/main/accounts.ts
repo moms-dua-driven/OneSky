@@ -1,6 +1,7 @@
-import { session, type BrowserWindow } from 'electron';
-import type { AppState } from '../preload/api';
+import { session, type BrowserWindow, type WebContents } from 'electron';
+import type { AppState, DialogKind } from '../preload/api';
 import { START_URL } from './constants';
+import { attachShortcuts, type ShortcutAction } from './shortcuts';
 import { loadData, nextAccountNumber, saveData, type AccountRecord, type DataFile } from './store';
 import { TabManager } from './tab-manager';
 
@@ -11,6 +12,7 @@ export class AccountController {
   constructor(
     win: BrowserWindow,
     private readonly notify: (state: AppState) => void,
+    private readonly openDialog: (dialog: DialogKind) => void,
   ) {
     this.data = loadData();
     this.tabs = new TabManager(
@@ -19,17 +21,30 @@ export class AccountController {
       () => this.data.accounts[0],
       () => this.notifyState(),
       () => this.save(),
+      (webContents) => this.attachShortcutsTo(webContents),
+      this.data.suspendMinutes,
     );
     this.tabs.openInitial(this.data.tabs);
     this.save();
     this.notifyState();
   }
 
+  attachShortcutsTo(webContents: WebContents): void {
+    attachShortcuts(webContents, (action) => this.handleShortcut(action));
+  }
+
   getState(): AppState {
     return {
       accounts: this.data.accounts.map((a) => ({ id: a.id, name: a.name, color: a.color })),
       tabs: this.tabs.getInfos(),
+      suspendMinutes: this.data.suspendMinutes,
     };
+  }
+
+  setSuspendMinutes(minutes: number | null): void {
+    this.data.suspendMinutes = minutes;
+    this.save();
+    this.tabs.setSuspendMinutes(minutes);
   }
 
   addAccount(name: string, color: string): void {
@@ -78,6 +93,31 @@ export class AccountController {
     this.tabs.ensureActiveTab();
     this.save();
     this.notifyState();
+  }
+
+  private handleShortcut(action: ShortcutAction): void {
+    if (action === 'new-tab') {
+      this.tabs.setOverlayOpen(true);
+      this.openDialog('new-tab');
+      return;
+    }
+    if (action === 'close-tab') {
+      this.tabs.closeActive();
+      return;
+    }
+    if (action === 'next-tab') {
+      this.tabs.cycle(1);
+      return;
+    }
+    if (action === 'prev-tab') {
+      this.tabs.cycle(-1);
+      return;
+    }
+    if (action === 'reload') {
+      this.tabs.reloadActive();
+      return;
+    }
+    this.tabs.selectIndex(Number(action.slice('jump:'.length)));
   }
 
   private getAccount(id: string): AccountRecord | undefined {

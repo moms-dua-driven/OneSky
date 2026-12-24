@@ -11,18 +11,23 @@ export interface TabInfo {
   color: string;
   title: string;
   active: boolean;
+  loaded: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
 }
 
+export type DialogKind = 'new-tab' | 'accounts';
+
 export interface AppState {
   accounts: AccountInfo[];
   tabs: TabInfo[];
+  suspendMinutes: number | null;
 }
 
 export interface ClaudeTabsApi {
   getState(): Promise<AppState>;
   onStateUpdated(listener: (state: AppState) => void): () => void;
+  onOpenDialog(listener: (dialog: DialogKind) => void): () => void;
   selectTab(id: string): Promise<void>;
   closeTab(id: string): Promise<void>;
   reorderTab(fromIndex: number, toIndex: number): Promise<void>;
@@ -35,5 +40,6 @@ export interface ClaudeTabsApi {
   setAccountColor(id: string, color: string): Promise<void>;
   logoutAccount(id: string): Promise<void>;
   deleteAccount(id: string): Promise<void>;
+  setSuspendMinutes(minutes: number | null): Promise<void>;
   setOverlayOpen(open: boolean): Promise<void>;
 }

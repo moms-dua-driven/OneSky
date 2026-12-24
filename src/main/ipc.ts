@@ -1,9 +1,10 @@
 import { ipcMain, type BrowserWindow } from 'electron';
-import type { AppState } from '../preload/api';
+import type { AppState, DialogKind } from '../preload/api';
 import type { AccountController } from './accounts';
 import { isValidHexColor } from './store';
 
 export const STATE_UPDATED = 'state-updated';
+export const OPEN_DIALOG = 'open-dialog';
 
 function requireName(value: unknown): string {
   if (typeof value !== 'string') {
@@ -60,6 +61,12 @@ export function registerIpc(win: BrowserWindow, controller: AccountController): 
   handle('set-account-color', ([id, color]) => controller.setAccountColor(requireId(id), requireColor(color)));
   handle('logout-account', ([id]) => controller.logoutAccount(requireId(id)));
   handle('delete-account', ([id]) => controller.deleteAccount(requireId(id)));
+  handle('set-suspend-minutes', ([minutes]) => {
+    if (minutes !== null && (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440)) {
+      throw new Error('Invalid suspend interval');
+    }
+    controller.setSuspendMinutes(minutes);
+  });
   handle('set-overlay-open', ([open]) => {
     if (typeof open !== 'boolean') {
       throw new Error('Invalid overlay state');
@@ -71,5 +78,11 @@ export function registerIpc(win: BrowserWindow, controller: AccountController): 
 export function pushState(win: BrowserWindow, state: AppState): void {
   if (!win.isDestroyed()) {
     win.webContents.send(STATE_UPDATED, state);
+  }
+}
+
+export function pushOpenDialog(win: BrowserWindow, dialog: DialogKind): void {
+  if (!win.isDestroyed()) {
+    win.webContents.send(OPEN_DIALOG, dialog);
   }
 }
