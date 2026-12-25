@@ -31,12 +31,12 @@ npm run build
 ```
 
 ## Configure Search All Accounts (`Ctrl+Shift+F`)
-[src/main/search-config.ts](src/main/search-config.ts) is pre-filled with:
-1. `LIBRARY_SEARCH_URL`: `https://claude.ai/recents`
-2. `SEARCH_BOX_SELECTOR`: `input[type="search"], input[placeholder*="Search" i], [role="searchbox"]`
+[src/main/search-config.ts](src/main/search-config.ts) is verified against live `claude.ai` with:
+1. `LIBRARY_SEARCH_URL`: `https://claude.ai/recents?view=history&tab=active&of=recents`
+2. `SEARCH_BOX_SELECTOR`: `input[type="search"][aria-label="Search"], input[type="search"]`
 3. `CHAT_URL_PREFIX`: `/chat/`
 
-If a pane shows **"Search box not found"** on your live `claude.ai` account, right-click the search input in your browser -> Inspect -> Copy -> Copy outerHTML, and update `SEARCH_BOX_SELECTOR` in [src/main/search-config.ts](src/main/search-config.ts).
+If Claude updates its UI and a pane shows **"Search box not found"**, right-click the search input in your browser -> Inspect -> Copy -> Copy outerHTML, and update `SEARCH_BOX_SELECTOR` in [src/main/search-config.ts](src/main/search-config.ts).
 
 ## Shortcuts
 - `Ctrl+T` — New tab (choose account)

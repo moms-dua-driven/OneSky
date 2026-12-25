@@ -61,7 +61,7 @@
 - Extracted `src/ui/security-dialogs.ts` out of `src/ui/main.ts` and removed unused `FIXED_TABS`.
 
 ## Left / User Action Needed
-- Verify `SEARCH_BOX_SELECTOR` in `src/main/search-config.ts` on a logged-in `claude.ai/recents` page (currently pre-filled with `https://claude.ai/recents`, `input[type="search"], input[placeholder*="Search" i], [role="searchbox"]`, and `/chat/`). If a pane reports `"Search box not found"`, replace it using DevTools `Copy outerHTML`.
+- All 3 `src/main/search-config.ts` values were verified live against a signed-in `claude.ai/recents` DOM (URL `https://claude.ai/recents?view=history&tab=active&of=recents`, single matching `<input type="search" aria-label="Search">`, chat link prefix `/chat/`). No dynamic `base-ui-*` IDs are used.
 - On NixOS, run `nix build` once to replace `pkgs.lib.fakeHash` with the real `npmDepsHash`.
 - On Windows, run `npm install --no-save electron-builder && npm run dist:win` to produce the portable `.exe`.
 
