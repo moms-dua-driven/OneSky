@@ -12,15 +12,44 @@
     <div id="controls">
       <button id="back" class="control" type="button" title="Back" aria-label="Back">&#9664;</button>
       <button id="forward" class="control" type="button" title="Forward" aria-label="Forward">&#9654;</button>
-      <button id="reload" class="control" type="button" title="Reload" aria-label="Reload">&#8635;</button>
-      <button id="new-tab" class="control" type="button" title="New tab" aria-label="New tab">+</button>
-      <button id="signin-btn" class="control accounts-button" type="button">Sign-in link</button>
+      <button id="reload" class="control" type="button" title="Reload (Ctrl+R)" aria-label="Reload">&#8635;</button>
+      <button id="new-tab" class="control" type="button" title="New tab (Ctrl+T)" aria-label="New tab">+</button>
+      <button id="search-btn" class="control accounts-button" type="button" title="Search all accounts (Ctrl+Shift+F)">Search</button>
+      <button id="signin-btn" class="control accounts-button" type="button" title="Paste an email sign-in link that opened in your regular browser">Sign-in link</button>
       <button id="accounts-btn" class="control accounts-button" type="button">Accounts</button>
+      <button id="lock-btn" class="control accounts-button" type="button" title="Lock app (Ctrl+Shift+L)">Lock</button>
     </div>
   </nav>
+  <section id="search-panel" aria-label="Search all accounts" hidden>
+    <div id="search-bar">
+      <input id="search-input" type="search" placeholder="Search chats and memory notes across accounts..." dir="auto" autocomplete="off">
+      <button id="search-submit" class="dialog-button" type="button">Search</button>
+      <button id="search-prev" class="dialog-button" type="button">Previous</button>
+      <span id="search-page-info"></span>
+      <button id="search-next" class="dialog-button" type="button">Next</button>
+      <button id="search-close" class="dialog-button" type="button">Close</button>
+    </div>
+    <div id="search-accounts"></div>
+    <div id="search-warning" class="dialog-warning" hidden></div>
+    <div id="memory-matches" hidden></div>
+    <div id="pane-headers"></div>
+  </section>
+  <div id="lock-screen" role="dialog" aria-modal="true" aria-label="App locked" hidden>
+    <div id="lock-card">
+      <h2>App Locked</h2>
+      <p class="dialog-note">This locks the screen only and does not encrypt session files.</p>
+      <div id="lock-error" class="dialog-error"></div>
+      <div class="dialog-form">
+        <input id="lock-password" type="password" placeholder="Password" autocomplete="current-password">
+        <button id="lock-unlock" class="dialog-button" type="button">Unlock</button>
+      </div>
+    </div>
+  </div>
   <div id="overlay" hidden>
     <div id="dialog" role="dialog" aria-modal="true"></div>
   </div>
+  <script defer src="./search-panel.js"></script>
+  <script defer src="./security-dialogs.js"></script>
   <script defer src="./main.js"></script>
 </body>
 </html>

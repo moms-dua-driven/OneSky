@@ -3,6 +3,7 @@ import type { TabInfo } from '../preload/api';
 import { START_URL, TAB_BAR_HEIGHT } from './constants';
 import type { AccountRecord, SavedTab } from './store';
 import { createUnloadedTab, loadTabView, type Tab } from './tab';
+import { isAllowedOrigin } from './url';
 
 export class TabManager {
   private readonly tabs: Tab[] = [];
@@ -227,6 +228,9 @@ export class TabManager {
     this.overlayOpen = open;
     if (open) {
       this.detach();
+      if (!this.win.isDestroyed()) {
+        this.win.webContents.focus();
+      }
     } else {
       this.attach();
       this.layout();
@@ -249,16 +253,35 @@ export class TabManager {
     }
   }
 
+  captureAllLiveUrls(): void {
+    let changed = false;
+    for (const tab of this.tabs) {
+      if (this.captureLiveUrl(tab)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.persist();
+    }
+  }
+
   dispose(): void {
     for (const timer of this.timers.values()) {
       clearTimeout(timer);
     }
     this.timers.clear();
+    let urlChanged = false;
     for (const tab of this.tabs) {
+      if (this.captureLiveUrl(tab)) {
+        urlChanged = true;
+      }
       if (tab.view && !tab.view.webContents.isDestroyed()) {
         tab.view.webContents.close();
       }
       tab.view = null;
+    }
+    if (urlChanged) {
+      this.persist();
     }
   }
 
@@ -324,11 +347,26 @@ export class TabManager {
     if (this.attachedId === id) {
       this.detach();
     }
+    if (this.captureLiveUrl(tab)) {
+      this.persist();
+    }
     if (!tab.view.webContents.isDestroyed()) {
       tab.view.webContents.close();
     }
     tab.view = null;
     this.onChange();
+  }
+
+  private captureLiveUrl(tab: Tab): boolean {
+    if (!tab.persistUrl || !tab.view || tab.view.webContents.isDestroyed()) {
+      return false;
+    }
+    const currentUrl = tab.view.webContents.getURL();
+    if (!isAllowedOrigin(currentUrl) || currentUrl === tab.url) {
+      return false;
+    }
+    tab.url = currentUrl;
+    return true;
   }
 
   private clearTimer(id: string): void {
@@ -363,6 +401,9 @@ export class TabManager {
     if (tab?.view) {
       this.win.contentView.addChildView(tab.view);
       this.attachedId = tab.id;
+      if (!tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.focus();
+      }
     }
   }
 

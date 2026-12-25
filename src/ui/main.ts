@@ -9,20 +9,28 @@ declare global {
 const PALETTE = ['#4f8cff', '#e8855b', '#56c596', '#c78bff', '#f2c14e', '#f2789f'] as const;
 
 let api: ClaudeTabsApi | null = null;
-let state: AppState = { accounts: [], tabs: [], suspendMinutes: 30 };
+let state: AppState = { accounts: [], tabs: [], suspendMinutes: 30, locked: false, hasAppLock: false };
 let draggedTabId: string | null = null;
 let suppressClick = false;
 let errorEl: HTMLElement | null = null;
+let dialogEscapeHandler: (() => void) | null = null;
 
+const tabbarEl = document.getElementById('tabbar');
 const tabsEl = document.getElementById('tabs');
 const overlay = document.getElementById('overlay');
 const dialog = document.getElementById('dialog');
+const lockScreen = document.getElementById('lock-screen');
+const lockPasswordInput = document.getElementById('lock-password') as HTMLInputElement | null;
+const lockUnlockBtn = document.getElementById('lock-unlock') as HTMLButtonElement | null;
+const lockErrorEl = document.getElementById('lock-error');
 const backBtn = document.getElementById('back') as HTMLButtonElement | null;
 const forwardBtn = document.getElementById('forward') as HTMLButtonElement | null;
 const reloadBtn = document.getElementById('reload') as HTMLButtonElement | null;
 const newTabBtn = document.getElementById('new-tab') as HTMLButtonElement | null;
+const searchBtn = document.getElementById('search-btn') as HTMLButtonElement | null;
 const signInBtn = document.getElementById('signin-btn') as HTMLButtonElement | null;
 const accountsBtn = document.getElementById('accounts-btn') as HTMLButtonElement | null;
+const lockBtn = document.getElementById('lock-btn') as HTMLButtonElement | null;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -154,6 +162,20 @@ function renderTabs(): void {
   }
 }
 
+function bindEnter(node: HTMLElement, onSubmit: () => void): void {
+  node.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) {
+      return;
+    }
+    event.preventDefault();
+    onSubmit();
+  });
+}
+
+function setEscapeAction(action: () => void): void {
+  dialogEscapeHandler = action;
+}
+
 async function openDialog(build: () => void): Promise<void> {
   if (!api || !overlay || !dialog) {
     return;
@@ -162,6 +184,7 @@ async function openDialog(build: () => void): Promise<void> {
   overlay.hidden = false;
   dialog.replaceChildren();
   errorEl = null;
+  dialogEscapeHandler = () => void run(closeDialog);
   build();
 }
 
@@ -172,13 +195,34 @@ async function closeDialog(): Promise<void> {
   overlay.hidden = true;
   dialog.replaceChildren();
   errorEl = null;
+  dialogEscapeHandler = null;
   await api.setOverlayOpen(false);
+}
+
+function renderAppState(): void {
+  if (lockScreen) {
+    lockScreen.hidden = !state.locked;
+  }
+  if (tabbarEl) {
+    tabbarEl.hidden = state.locked;
+  }
+  if (state.locked) {
+    if (overlay) {
+      overlay.hidden = true;
+    }
+    window.claudeTabsSearch?.hide();
+    if (lockPasswordInput) {
+      lockPasswordInput.focus();
+    }
+    return;
+  }
+  renderTabs();
 }
 
 async function refreshState(): Promise<void> {
   if (api) {
     state = await api.getState();
-    renderTabs();
+    renderAppState();
   }
 }
 
@@ -199,6 +243,7 @@ function buildAccountsDialog(): void {
   if (!dialog) {
     return;
   }
+  setEscapeAction(() => void run(closeDialog));
   dialog.replaceChildren();
   dialog.append(el('h2', undefined, 'Accounts'));
   addErrorLine();
@@ -213,6 +258,8 @@ function buildAccountsDialog(): void {
     rename.addEventListener('click', () => openRenameDialog(account));
     const recolor = button('Color');
     recolor.addEventListener('click', () => openColorDialog(account));
+    const notes = button('Notes');
+    notes.addEventListener('click', () => void run(() => openMemoryNoteDialog(account)));
     const logout = button('Log out');
     logout.addEventListener('click', () => void run(async () => {
       await api!.logoutAccount(account.id);
@@ -221,7 +268,7 @@ function buildAccountsDialog(): void {
     const remove = button('Delete', 'dialog-button danger');
     remove.addEventListener('click', () => openDeleteConfirm(account));
 
-    row.append(rename, recolor, logout, remove);
+    row.append(rename, recolor, notes, logout, remove);
     dialog.append(row);
   }
 
@@ -234,12 +281,17 @@ function buildAccountsDialog(): void {
   const colorInput = el('input');
   colorInput.type = 'color';
   colorInput.value = PALETTE[state.accounts.length % PALETTE.length] ?? PALETTE[0]!;
+  const submitAdd = (): void => {
+    void run(async () => {
+      await api!.addAccount(nameInput.value, colorInput.value);
+      await refreshState();
+      buildAccountsDialog();
+    });
+  };
   const add = button('Add');
-  add.addEventListener('click', () => void run(async () => {
-    await api!.addAccount(nameInput.value, colorInput.value);
-    await refreshState();
-    buildAccountsDialog();
-  }));
+  add.addEventListener('click', submitAdd);
+  bindEnter(nameInput, submitAdd);
+  bindEnter(colorInput, submitAdd);
   form.append(nameInput, colorInput, add);
   dialog.append(form);
 
@@ -267,13 +319,57 @@ function buildAccountsDialog(): void {
   }));
   suspendForm.append(el('span', undefined, 'After'), select, el('span', undefined, 'inactive'));
   dialog.append(suspendForm);
+
+  dialog.append(el('div', 'dialog-section', 'App lock'));
+  dialog.append(el('p', 'dialog-note', 'This locks the screen only and does not encrypt session files.'));
+  const lockActions = el('div', 'dialog-actions');
+  const lockSetupBtn = button(state.hasAppLock ? 'Manage lock password' : 'Set lock password');
+  lockSetupBtn.addEventListener('click', () => openLockSettingsDialog());
+  lockActions.append(lockSetupBtn);
+  dialog.append(lockActions);
   addCloseButton();
+}
+
+function securityDialogContext(onDone: () => void) {
+  return {
+    api: api!,
+    dialog: dialog!,
+    hasAppLock: () => state.hasAppLock,
+    setEscapeAction,
+    setErrorEl: (node: HTMLElement | null) => { errorEl = node; },
+    bindEnter,
+    run,
+    refreshState,
+    onDone,
+  };
+}
+
+async function openMemoryNoteDialog(account: AccountInfo): Promise<void> {
+  if (!dialog || !api || !window.claudeTabsSecurityDialogs) {
+    return;
+  }
+  await window.claudeTabsSecurityDialogs.openMemoryNoteDialog(
+    securityDialogContext(buildAccountsDialog),
+    account,
+  );
+}
+
+function openLockSettingsDialog(fromShortcut = false): void {
+  if (!dialog || !api || !window.claudeTabsSecurityDialogs) {
+    return;
+  }
+  const onDone = fromShortcut ? () => void run(closeDialog) : buildAccountsDialog;
+  window.claudeTabsSecurityDialogs.openLockSettingsDialog(
+    securityDialogContext(onDone),
+    fromShortcut ? 'Close' : 'Back',
+  );
 }
 
 function openRenameDialog(account: AccountInfo): void {
   if (!dialog) {
     return;
   }
+  setEscapeAction(buildAccountsDialog);
   dialog.replaceChildren();
   dialog.append(el('h2', undefined, `Rename ${account.name}`));
   addErrorLine();
@@ -282,22 +378,29 @@ function openRenameDialog(account: AccountInfo): void {
   input.type = 'text';
   input.value = account.name;
   input.maxLength = 60;
+  const submitRename = (): void => {
+    void run(async () => {
+      await api!.renameAccount(account.id, input.value);
+      await refreshState();
+      buildAccountsDialog();
+    });
+  };
   const save = button('Save');
-  save.addEventListener('click', () => void run(async () => {
-    await api!.renameAccount(account.id, input.value);
-    await refreshState();
-    buildAccountsDialog();
-  }));
+  save.addEventListener('click', submitRename);
+  bindEnter(input, submitRename);
   const cancel = button('Cancel');
   cancel.addEventListener('click', () => buildAccountsDialog());
   form.append(input, save, cancel);
   dialog.append(form);
+  input.focus();
+  input.select();
 }
 
 function openColorDialog(account: AccountInfo): void {
   if (!dialog) {
     return;
   }
+  setEscapeAction(buildAccountsDialog);
   dialog.replaceChildren();
   dialog.append(el('h2', undefined, `Color for ${account.name}`));
   addErrorLine();
@@ -305,22 +408,28 @@ function openColorDialog(account: AccountInfo): void {
   const input = el('input');
   input.type = 'color';
   input.value = account.color;
+  const submitColor = (): void => {
+    void run(async () => {
+      await api!.setAccountColor(account.id, input.value);
+      await refreshState();
+      buildAccountsDialog();
+    });
+  };
   const save = button('Save');
-  save.addEventListener('click', () => void run(async () => {
-    await api!.setAccountColor(account.id, input.value);
-    await refreshState();
-    buildAccountsDialog();
-  }));
+  save.addEventListener('click', submitColor);
+  bindEnter(input, submitColor);
   const cancel = button('Cancel');
   cancel.addEventListener('click', () => buildAccountsDialog());
   form.append(input, save, cancel);
   dialog.append(form);
+  input.focus();
 }
 
 function openDeleteConfirm(account: AccountInfo): void {
   if (!dialog) {
     return;
   }
+  setEscapeAction(buildAccountsDialog);
   dialog.replaceChildren();
   dialog.append(el('h2', undefined, `Delete ${account.name}?`));
   dialog.append(el('p', undefined, 'This closes its tabs and clears its saved sign-in. Other accounts are not affected.'));
@@ -336,6 +445,7 @@ function openDeleteConfirm(account: AccountInfo): void {
   cancel.addEventListener('click', () => buildAccountsDialog());
   actions.append(confirm, cancel);
   dialog.append(actions);
+  cancel.focus();
 }
 
 function openNewTabDialog(): Promise<void> {
@@ -345,6 +455,7 @@ function openNewTabDialog(): Promise<void> {
     }
     dialog.append(el('h2', undefined, 'New tab — choose account'));
     addErrorLine();
+    let firstChoice: HTMLButtonElement | null = null;
     for (const account of state.accounts) {
       const choice = button('', 'dialog-button');
       choice.style.display = 'flex';
@@ -355,9 +466,13 @@ function openNewTabDialog(): Promise<void> {
         await api!.newTab(account.id);
         await closeDialog();
       }));
+      if (!firstChoice) {
+        firstChoice = choice;
+      }
       dialog.append(choice);
     }
     addCloseButton();
+    firstChoice?.focus();
   });
 }
 
@@ -367,7 +482,7 @@ function openSignInLinkDialog(): Promise<void> {
       return;
     }
     dialog.append(el('h2', undefined, 'Open sign-in link'));
-    dialog.append(el('p', undefined, 'Paste a https://claude.ai/ sign-in link. It opens in a new tab of the chosen account and is never saved or logged.'));
+    dialog.append(el('p', undefined, 'Use this when a Claude email sign-in link opens in your regular browser instead of this app. Copy the link from your email or browser address bar, pick the account below, and paste it here. Only https://claude.ai/ links are accepted; the link is never saved or logged.'));
     addErrorLine();
 
     const accountSelect = el('select');
@@ -390,9 +505,7 @@ function openSignInLinkDialog(): Promise<void> {
     linkForm.append(linkInput);
     dialog.append(linkForm);
 
-    const actions = el('div', 'dialog-actions');
-    const openLink = button('Open link');
-    openLink.addEventListener('click', () => {
+    const submitSignInLink = (): void => {
       void (async () => {
         try {
           await api!.openSignInLink(accountSelect.value, linkInput.value);
@@ -404,11 +517,18 @@ function openSignInLinkDialog(): Promise<void> {
           }
         }
       })();
-    });
+    };
+    bindEnter(accountSelect, submitSignInLink);
+    bindEnter(linkInput, submitSignInLink);
+
+    const actions = el('div', 'dialog-actions');
+    const openLink = button('Open link');
+    openLink.addEventListener('click', submitSignInLink);
     const cancel = button('Close');
     cancel.addEventListener('click', () => void run(closeDialog));
     actions.append(openLink, cancel);
     dialog.append(actions);
+    linkInput.focus();
   });
 }
 
@@ -441,16 +561,89 @@ async function start(): Promise<void> {
     }
   });
   newTabBtn?.addEventListener('click', () => void run(openNewTabDialog));
+  searchBtn?.addEventListener('click', () => {
+    if (api && !state.locked) {
+      void api.openSearch().then(() => window.claudeTabsSearch?.focusInput());
+    }
+  });
   signInBtn?.addEventListener('click', () => void run(openSignInLinkDialog));
   accountsBtn?.addEventListener('click', () => void run(openAccountsDialog));
+  lockBtn?.addEventListener('click', () => {
+    if (api && !state.locked) {
+      void api.lockApp();
+    }
+  });
+
+  const submitUnlock = (): void => {
+    if (!api || !lockPasswordInput) {
+      return;
+    }
+    void (async () => {
+      const ok = await api!.unlockApp(lockPasswordInput.value);
+      lockPasswordInput.value = '';
+      if (!ok) {
+        if (lockErrorEl) {
+          lockErrorEl.textContent = 'Incorrect password';
+        }
+        lockPasswordInput.focus();
+        return;
+      }
+      if (lockErrorEl) {
+        lockErrorEl.textContent = '';
+      }
+      await refreshState();
+    })();
+  };
+  lockUnlockBtn?.addEventListener('click', submitUnlock);
+  if (lockPasswordInput) {
+    bindEnter(lockPasswordInput, submitUnlock);
+  }
+
+  tabsEl?.addEventListener('wheel', (event) => {
+    if (tabsEl.scrollWidth <= tabsEl.clientWidth) {
+      return;
+    }
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      event.preventDefault();
+      tabsEl.scrollLeft += event.deltaY;
+    }
+  }, { passive: false });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !overlay || overlay.hidden || event.isComposing) {
+      return;
+    }
+    event.preventDefault();
+    if (dialogEscapeHandler) {
+      dialogEscapeHandler();
+    } else {
+      void run(closeDialog);
+    }
+  });
+
+  window.claudeTabsSearch?.init(api, () => state.accounts);
 
   state = await api.getState();
-  renderTabs();
+  renderAppState();
+  const initialSearch = await api.getSearchState();
+  window.claudeTabsSearch?.render(initialSearch);
+
   api.onStateUpdated((next) => {
     state = next;
-    renderTabs();
+    renderAppState();
+  });
+  api.onSearchUpdated((next) => {
+    window.claudeTabsSearch?.render(next);
   });
   api.onOpenDialog((kind) => {
+    if (kind === 'search') {
+      window.claudeTabsSearch?.focusInput();
+      return;
+    }
+    if (kind === 'lock') {
+      void run(() => openDialog(() => openLockSettingsDialog(true)));
+      return;
+    }
     void run(() => (kind === 'new-tab' ? openNewTabDialog() : openAccountsDialog()));
   });
 }

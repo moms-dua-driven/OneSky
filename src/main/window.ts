@@ -1,7 +1,7 @@
 import { BrowserWindow } from 'electron';
 import * as path from 'node:path';
 import { AccountController } from './accounts';
-import { pushOpenDialog, pushState, registerIpc } from './ipc';
+import { pushOpenDialog, pushSearchState, pushState, registerIpc } from './ipc';
 
 export function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -21,14 +21,16 @@ export function createMainWindow(): BrowserWindow {
   const controller = new AccountController(
     win,
     (state) => pushState(win, state),
+    (searchState) => pushSearchState(win, searchState),
     (dialog) => pushOpenDialog(win, dialog),
   );
   controller.attachShortcutsTo(win.webContents);
   registerIpc(win, controller);
 
-  win.on('resize', () => controller.tabs.layout());
-  win.on('show', () => controller.tabs.layout());
-  win.on('closed', () => controller.tabs.dispose());
+  win.on('resize', () => controller.layout());
+  win.on('show', () => controller.layout());
+  win.on('close', () => controller.saveLiveUrls());
+  win.on('closed', () => controller.dispose());
 
   void win.loadFile(path.join(__dirname, '../ui/index.html')).catch((error: unknown) => {
     console.error('Failed to load app UI:', error);

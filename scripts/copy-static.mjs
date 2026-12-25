@@ -9,5 +9,7 @@ for (const name of ['index.html', 'styles.css']) {
 }
 
 // TypeScript emits `export {};` for type-only imports. Classic scripts must not contain it.
-const uiJs = path.join(uiDir, 'main.js');
-writeFileSync(uiJs, readFileSync(uiJs, 'utf8').replace(/\nexport \{\};\n/g, '\n'), 'utf8');
+for (const file of ['main.js', 'search-panel.js', 'security-dialogs.js']) {
+  const uiJs = path.join(uiDir, file);
+  writeFileSync(uiJs, readFileSync(uiJs, 'utf8').replace(/\r?\nexport \{\};\r?\n/g, '\n'), 'utf8');
+}

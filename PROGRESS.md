@@ -1,45 +1,70 @@
 # Progress
 
 ## Phase 1 — Done
-- `package.json` (`main`: `dist/main/index.js`, dev/build/typecheck scripts), strict `tsconfig.json` + `tsconfig.ui.json`, `.gitignore`, `flake.nix` + `flake.lock`, `scripts/dev.mjs`, `scripts/copy-static.mjs`.
-- NixOS devShell: `nodejs_24` + nixpkgs Electron 45.4.1, `ELECTRON_SKIP_BINARY_DOWNLOAD=1`, `ELECTRON_BIN` pointing to nixpkgs Electron. npm `electron` pinned to 45.4.1 (same major).
-- Folders `src/main`, `src/preload`, `src/ui`. Plain HTML/CSS/TS app UI; UI compiled as plain `<script defer>` with `import type` only for shared types; sandboxed preload uses `import type` only for `./api`.
-- One window with 40px tab bar and two fixed tabs (`persist:account-1`, `persist:account-2`), each loading `https://claude.ai` via `WebContentsView`. Click tab to switch; live Electron-reported titles pushed via `onTabsUpdated`.
-- Views sized with `win.getContentBounds()` below the 40px tab bar; only active view attached to `win.contentView`; bounds updated on resize/show.
-- Security: claude.ai views `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, no preload/scripts; main window same flags; `will-navigate` + `will-redirect` main-frame URL checks (only `https://claude.ai` allowed, external http(s) opened in default browser, others blocked); `setWindowOpenHandler` denies popups; clipboard-only permissions for claude.ai; typed preload API with sender/argument checks.
-- Typecheck and build pass.
+- `package.json`, strict `tsconfig.json` + `tsconfig.ui.json`, `.gitignore`, `flake.nix` + `flake.lock`, `scripts/dev.mjs`, `scripts/copy-static.mjs`.
+- NixOS devShell with `nodejs_24` + nixpkgs Electron 45.4.1, `ELECTRON_SKIP_BINARY_DOWNLOAD=1`, `ELECTRON_BIN`.
+- Main window with 40px tab bar and isolated `WebContentsView` sessions (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, clipboard-only permissions, external links routed to default browser).
 
 ## Phase 2 — Done
-- `src/main/store.ts`: single `data.json` in `app.getPath('userData')` with `version: 1`, accounts and saved tabs. Safe write (temp file + rename; remove target before rename on Windows). First run seeds `account-1` / `account-2` with `persist:account-1` / `persist:account-2`, preserving Phase 1 sessions. Only account metadata and Electron-reported tab URL stored.
-- `src/main/accounts.ts`: add, rename, recolor, log out, delete accounts. Logout closes that account's tabs, calls `clearStorageData()` on its partition only, opens a fresh `https://claude.ai` tab. Delete confirms, removes account, closes its tabs, clears its storage; last account cannot be deleted.
-- `src/main/tab-manager.ts`, `src/main/tab.ts`, `src/main/view.ts`: multiple tabs per account, new tab account picker, close, HTML drag-to-reorder, select, back/forward/reload with navigation state. Startup restores saved tabs (account + origin-checked URL). Lazy load / suspend remain Phase 3.
-- `src/main/ipc.ts`, `src/preload/api.ts`, `src/preload/index.ts`: typed `getState` + `onStateUpdated` push and command API; every channel checks `event.sender === win.webContents` and validates name/color/id/index/boolean.
-- `src/ui/*`: tab bar with color/account/title/close, nav controls, account and new-tab dialogs. Opening a dialog calls `setOverlayOpen(true)` so the active `WebContentsView` is detached; reattached on close. Build cleans `dist`, compiles UI as plain script (strips type-only `export {}`).
-- Typecheck, build, and headless smoke tests of store and URL rules pass.
+- `src/main/store.ts`: single `data.json` (`version: 1`) with safe atomic write (temp file + rename; remove target before rename on Windows).
+- Accounts (add, rename, recolor, logout, delete) and multi-tab management (new tab picker, close, drag reorder, back/forward/reload).
 
 ## Phase 3 — Done
-- `src/main/store.ts`: `suspendMinutes: number | null` persisted in `data.json` (`version: 1`), default `30`, `null` = off, validated on load/backward-compatible with existing files.
-- `src/main/tab.ts`, `src/main/tab-manager.ts`: saved tabs restore as metadata only (`Tab.view: WebContentsView | null`); view created on first view and loaded with the saved URL. Idle inactive tabs unload via per-tab `setTimeout` (no polling), keeping Electron-reported title/URL so clicking reloads that URL. Active tab never unloaded; timers cleared on activation and rescheduled when the interval changes. `TabInfo.loaded` marks suspended tabs in the tab bar.
-- `src/main/shortcuts.ts`: `shortcutFromInput` + `attachShortcuts` using `webContents.on('before-input-event')` on both the app window and every claude.ai view, with `event.preventDefault()` on match so shortcuts work while typing inside claude.ai. Phase 3 bindings: `Ctrl+T`, `Ctrl+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+1..9`, `Ctrl+R`. `Ctrl+Shift+F` and `Ctrl+Shift+L` left unbound for later phases.
-- `src/main/accounts.ts`, `src/main/ipc.ts`, `src/main/window.ts`: shortcut dispatch, `set-suspend-minutes` IPC with sender/argument checks, `open-dialog` push channel (`Ctrl+T` detaches the active view then opens the account picker).
-- `src/preload/api.ts`, `src/preload/index.ts`, `src/ui/*`: `suspendMinutes` in `AppState`, `onOpenDialog`, suspend selector in Accounts dialog (Off / 1 minute (testing) / 30 minutes), dimmed title for suspended tabs.
-- Typecheck, build, and headless smoke tests of shortcut parser, store settings, and lazy load / idle unload / click reload pass. Shortcut parser caught and fixed an `isAutoRepeat` guard bug.
+- Lazy tab restore, per-tab idle suspend timer (`suspendMinutes: number | null`, default `30`, `1` min testing option, `null` off).
+- Shortcuts via `before-input-event` on main window and every claude.ai view (`Ctrl+T`, `Ctrl+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+1..9`, `Ctrl+R`).
 
 ## Phase 4 — Done
-- `src/main/url.ts`: `parseSignInLink` accepts only `https://claude.ai/` URLs (rejects `http:`, other hosts/ports, userinfo, non-http(s), control characters). `handleExternalNavigation` and `openExternalWebUrl` unchanged: non-claude.ai main-frame navigations and external popups go to the default browser; other schemes are blocked.
-- `src/main/tab.ts`, `src/main/tab-manager.ts`, `src/main/accounts.ts`: `openSignInLink(accountId, url)` opens a new tab in the chosen account's partition with `persistUrl = false`, so `data.json` stores `https://claude.ai` instead of the link and `did-navigate` does not record it; the link is never saved or logged. Same-account `target=_blank` popups open as a new tab of that account instead of the external browser.
-- `src/main/ipc.ts`, `src/preload/api.ts`, `src/preload/index.ts`: `open-sign-in-link` channel with sender, account id, and strict URL validation; error text never includes the link.
-- `src/ui/index.html`, `src/ui/main.ts`, `src/ui/styles.css`: "Sign-in link" button opens a box with account selector and URL field; invalid input shows `Only https://claude.ai/ links are allowed`; field cleared on success; dialog detaches the active view via `openDialog`.
-- `src/main/session.ts`: `will-download` registered once per session (`WeakSet`), shows a native save dialog (`dialog.showSaveDialogSync` with `item.getFilename()`), saves to the chosen path or cancels.
-- `src/main/context-menu.ts`: right-click menu with cut / copy / paste / selectAll roles enabled from `params.isEditable` and `params.selectionText`; attached to claude.ai views in `src/main/view.ts`. Uploads use the native `<input type="file">` chooser already provided by `WebContentsView`.
-- Existing clipboard-only permission handlers (`clipboard-read`, `clipboard-sanitized-write` from `https://claude.ai`, all others denied) verified by smoke test.
-- Typecheck, build, and headless smoke tests of sign-in URL validation, sign-in tab partition/persistence, external links, permissions, download save dialog, and popup routing pass.
+- Sign-in link box (accepts only `https://claude.ai/`, `persistUrl = false`, never saved or logged).
+- Native download save dialog (`will-download`), right-click context menu (`cut`/`copy`/`paste`/`selectAll`), same-origin popup routing to new tabs.
 
-## Left (later phases)
-- Search all accounts (`Ctrl+Shift+F`; `LIBRARY_SEARCH_URL` and `SEARCH_BOX_SELECTOR` still needed from user).
-- Memory notes (`safeStorage`), app lock (`Ctrl+Shift+L`, scrypt).
+## Post-Phase-4 Fixes — Done
+- `src/main/tab.ts`: added `did-navigate-in-page` listener (`isMainFrame` + `isAllowedOrigin` + `persistUrl`) so SPA chat navigations persist for Restore & Suspend.
+- `src/main/tab-manager.ts`: `attach()` calls `tab.view.webContents.focus()` so consecutive `Ctrl+Tab` presses work without clicking inside the page; `setOverlayOpen(true)` focuses `win.webContents`; `suspendTab()` and `dispose()` capture live URLs (when `persistUrl` is true) before closing views.
+- `src/ui/main.ts`: added global `Esc` handler (sub-dialogs return to Accounts; top-level dialogs close overlay), `Enter` submit binding via `bindEnter`, autofocus on dialog inputs/safe default buttons, mouse-wheel horizontal scroll on `#tabs`, and clearer Sign-in link explanation copy.
+- `src/ui/index.html` & `src/ui/styles.css`: clear Sign-in link tooltip and styled thin dark scrollbar on `#tabs` (`scrollbar-width: thin` + `::-webkit-scrollbar`).
+- `scripts/copy-static.mjs`: CRLF-safe `export {};` stripping across all `dist/ui/*.js` files.
 
-## Known problems
-- GUI launch could not be verified in this environment: nixpkgs Electron crashed on GPU/zygote init (`GPU process isn't usable. Goodbye.`) even with `--no-sandbox --disable-gpu --ozone-platform=x11`. Needs manual check on a real desktop (NixOS and Windows 10).
-- Account sign-in persistence, logout storage clearing, drag reorder, dialogs, restart restore, 1-minute suspend, and shortcuts inside claude.ai need manual verification on a real desktop. In particular, whether Chromium lets `before-input-event` capture `Ctrl+Tab`/`Ctrl+Shift+Tab` before browser-level handling must be checked on NixOS and Windows 10.
-- Phase 4 items need manual check on a real desktop: pasted sign-in link signing in only the chosen account, file upload via the native picker, save dialog on download, right-click cut/copy/paste/select all, and outside links opening in the default browser. File System Access API (`showOpenFilePicker` etc.) stays denied by the clipboard-only permission rule; uploads rely on `<input type="file">`.
+## Phase 5 — Done (config values still needed from user)
+- `src/main/search-config.ts`: single config file holding `LIBRARY_SEARCH_URL` and `SEARCH_BOX_SELECTOR` (left empty — never guessed).
+- `src/main/search-focus.ts`: single minimal focus script using `JSON.stringify(selector)`, returning only `true | false`.
+- `src/main/search-manager.ts`: `WebContentsView` pane grid (max 4 per page, Previous/Next, account checkboxes), sequential focus + `webContents.insertText(query)`, `"Search box not found"` status per pane, navigation-event chat detection opening a new tab of the same account and returning the pane to search.
+- `src/ui/search-panel.ts`, `src/ui/index.html`, `src/ui/styles.css`: search bar, checkboxes, pagination, unconfigured notice, dynamic `topOffset` syncing via `ResizeObserver` so panes never cover UI.
+- `Ctrl+Shift+F` wired in `shortcuts.ts` and `accounts.ts`.
+
+## Phase 6 — Done
+- `src/main/memory-notes.ts`: Electron 45 non-deprecated `safeStorage` async APIs (`isAsyncEncryptionAvailable`, `encryptStringAsync`, `decryptStringAsync`, `getSelectedStorageBackend` warning on Linux `basic_text`/`unknown`), refuses plaintext save if OS encryption unavailable, Arabic & English case-insensitive NFC line matching.
+- `src/main/app-lock.ts`: salted `scrypt` password hashing (`node:crypto`) + `timingSafeEqual` verification.
+- `src/main/store.ts`: backward-compatible `notes` and `appLock` fields (`version: 1`).
+- `src/main/accounts.ts`, `src/main/ipc.ts`, `src/ui/main.ts`, `src/ui/index.html`: lock screen hides/detaches all views, blocks sensitive IPC & shortcuts while locked, wipes decrypted notes from memory on lock, starts locked without creating views if password is set, shows screen-lock-only disclaimer, wires `Ctrl+Shift+L`.
+
+## Phase 7 — Done
+- `electron-builder.json` + `package.json` `dist:win` script for Windows portable `.exe` (`fileOptions.files` matching electron-builder v27 schema).
+- `flake.nix`: added `packages.default` (`buildNpmPackage` wrapper using nixpkgs Electron; `devShells.default` untouched).
+- `README.md`: install, run, search-config, shortcuts, packaging, and security summary for Windows 10 and NixOS.
+- Security audit search verified across `src/`:
+  - `executeJavaScript`: `src/main/search-manager.ts:309` (focus script returning boolean only).
+  - `preload`: `src/main/window.ts:14` (main app UI window only; zero preloads on `claude.ai` views).
+  - `cookie`: `src/main/search-focus.ts:4` (comment only; zero runtime reads).
+  - `console.`: `src/main/window.ts:35`, `src/ui/main.ts:70` (error fallbacks only; zero sensitive data logged).
+  - `fetch(`, `localStorage`, `http://`, `userAgent`: 0 matches.
+
+## Post-Review Hardening (`anti-inbitah` + `clean-code-guard`) — Done
+- Fixed overlay handling so modal dialogs (`Accounts`, `Sign-in link`, `Lock`) detach active Search `WebContentsView` panes instead of rendering beneath them; `open-sign-in-link` closes Search cleanly.
+- Added `CHAT_URL_PREFIX` guard to `src/main/search-config.ts` so `/login` and `/new` redirects are never mistaken for clicked search results.
+- Removed state mutation from `SearchManager.getState()` so clearing all checkboxes stays empty cleanly (`Select at least one account above to search`).
+- Added `if (this.locked)` guards after every `await` in `accounts.ts` to eliminate the `Ctrl+Shift+L` async lock race; synced Search pane lifecycle on `add`/`rename`/`recolor`/`logout`/`delete` before `clearStorageData()`.
+- Added `decryptFailed` recovery in `getMemoryNote` so unreadable OS-keyring notes open the Notes dialog with a warning and working Clear/Save buttons.
+- Added `currentPassword` verification when changing an existing app-lock password (parity with remove).
+- Saved live SPA URLs on `win.on('close')` before view destruction (`dispose()` stays on `closed`).
+- Fixed `electron-builder.json` (`files` at root for v26+v27 compatibility; `productName: "claude-tabs"` matching dev `userData`), `flake.nix` (`--add-flags $out/share/onesky`), and `.gitignore` (`release/`, `result`).
+- Added `pendingQuery` handling for Search panes still loading and re-ran active query on `setPage()`.
+- Extracted `src/ui/security-dialogs.ts` out of `src/ui/main.ts` and removed unused `FIXED_TABS`.
+
+## Left / User Action Needed
+- Fill in real `LIBRARY_SEARCH_URL`, `SEARCH_BOX_SELECTOR`, and `CHAT_URL_PREFIX` in `src/main/search-config.ts`.
+- On NixOS, run `nix build` once to replace `pkgs.lib.fakeHash` with the real `npmDepsHash`.
+- On Windows, run `npm install --no-save electron-builder && npm run dist:win` to produce the portable `.exe`.
+
+## Known problems / Not yet tested in this session
+- Full Electron GUI launch could not be run in this session (npm `electron@45.4.1` lazy binary download timed out during check); live desktop tests on Windows 10 and NixOS remain required for real Google/claude.ai sign-in, consecutive `Ctrl+Tab`, mouse-wheel scrolling, SPA restore/suspend, download save dialog, file upload, Search panes, OS `safeStorage` encryption backend, and lock screen.
+- `nix build` and `electron-builder --win portable` were not executed here (no Nix on Windows; `electron-builder` not installed).

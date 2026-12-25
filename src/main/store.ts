@@ -2,6 +2,7 @@ import { app } from 'electron';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { START_URL } from './constants';
+import { isAppLockRecord, type AppLockRecord } from './app-lock';
 import { isAllowedOrigin } from './url';
 
 export const DATA_VERSION = 1;
@@ -25,6 +26,8 @@ export interface DataFile {
   accounts: AccountRecord[];
   tabs: SavedTab[];
   suspendMinutes: number | null;
+  notes: Record<string, string>;
+  appLock: AppLockRecord | null;
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -46,6 +49,8 @@ export function defaultData(): DataFile {
       { id: 'tab-2', accountId: 'account-2', url: START_URL },
     ],
     suspendMinutes: DEFAULT_SUSPEND_MINUTES,
+    notes: {},
+    appLock: null,
   };
 }
 
@@ -87,6 +92,19 @@ function isSavedTab(value: unknown): value is SavedTab {
     && isAllowedOrigin(rec.url);
 }
 
+function parseNotes(value: unknown, accountIds: ReadonlySet<string>): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  for (const [id, encoded] of Object.entries(value as Record<string, unknown>)) {
+    if (accountIds.has(id) && typeof encoded === 'string' && encoded.length > 0) {
+      result[id] = encoded;
+    }
+  }
+  return result;
+}
+
 export function loadData(): DataFile {
   const file = dataFilePath();
   if (!existsSync(file)) {
@@ -112,6 +130,8 @@ export function loadData(): DataFile {
       accounts,
       tabs,
       suspendMinutes: parseSuspendMinutes(rec.suspendMinutes),
+      notes: parseNotes(rec.notes, accountIds),
+      appLock: isAppLockRecord(rec.appLock) ? rec.appLock : null,
     };
   } catch {
     return defaultData();

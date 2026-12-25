@@ -11,3 +11,5 @@ Thumbs.db
 .env.*
 user-data/
 UserData/
+release/
+result

@@ -54,6 +54,13 @@ export function createUnloadedTab(
   };
 }
 
+function syncTabUrl(tab: Tab, url: string, hooks: LoadTabViewHooks): void {
+  if (isAllowedOrigin(url) && tab.persistUrl && tab.url !== url) {
+    tab.url = url;
+    hooks.onUrlChanged();
+  }
+}
+
 export function loadTabView(
   tab: Tab,
   account: AccountRecord,
@@ -68,11 +75,14 @@ export function loadTabView(
     hooks.onChange();
   });
   view.webContents.on('did-navigate', (_event, url) => {
-    if (isAllowedOrigin(url) && tab.persistUrl) {
-      tab.url = url;
-      hooks.onUrlChanged();
-    }
+    syncTabUrl(tab, url, hooks);
     hooks.onChange();
+  });
+  view.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+    if (isMainFrame) {
+      syncTabUrl(tab, url, hooks);
+      hooks.onChange();
+    }
   });
   hooks.onViewCreated(view.webContents);
 

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "local.onesky.claude-tabs",
+  "productName": "claude-tabs",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "package.json"
+  ],
+  "win": {
+    "target": [
+      "portable"
+    ],
+    "artifactName": "OneSky-${version}-portable.${ext}"
+  }
+}

@@ -6,6 +6,8 @@ export type ShortcutAction =
   | 'next-tab'
   | 'prev-tab'
   | 'reload'
+  | 'search'
+  | 'lock'
   | `jump:${number}`;
 
 export function shortcutFromInput(input: Input): ShortcutAction | null {
@@ -14,7 +16,16 @@ export function shortcutFromInput(input: Input): ShortcutAction | null {
   }
   const key = input.key.toLowerCase();
   if (input.shift) {
-    return key === 'tab' ? 'prev-tab' : null;
+    if (key === 'tab') {
+      return 'prev-tab';
+    }
+    if (key === 'f') {
+      return 'search';
+    }
+    if (key === 'l') {
+      return 'lock';
+    }
+    return null;
   }
   if (key === 'tab') {
     return 'next-tab';
