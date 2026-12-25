@@ -31,12 +31,12 @@ npm run build
 ```
 
 ## Configure Search All Accounts (`Ctrl+Shift+F`)
-Open [src/main/search-config.ts](src/main/search-config.ts) and paste the real values from your browser (never commit guesses):
-1. `LIBRARY_SEARCH_URL` — full `https://claude.ai/...` URL of the library chat search page.
-2. `SEARCH_BOX_SELECTOR` — CSS selector for the search input (right-click the box in your browser -> Inspect -> Copy -> Copy outerHTML).
-3. `CHAT_URL_PREFIX` — URL path prefix shown in the address bar when you open a chat, so login/home redirects never open stray tabs.
+[src/main/search-config.ts](src/main/search-config.ts) is pre-filled with:
+1. `LIBRARY_SEARCH_URL`: `https://claude.ai/recents`
+2. `SEARCH_BOX_SELECTOR`: `input[type="search"], input[placeholder*="Search" i], [role="searchbox"]`
+3. `CHAT_URL_PREFIX`: `/chat/`
 
-Until these values are set, the Search panel opens cleanly with a notice and still lets you search manually inside each pane and search your Memory notes.
+If a pane shows **"Search box not found"** on your live `claude.ai` account, right-click the search input in your browser -> Inspect -> Copy -> Copy outerHTML, and update `SEARCH_BOX_SELECTOR` in [src/main/search-config.ts](src/main/search-config.ts).
 
 ## Shortcuts
 - `Ctrl+T` — New tab (choose account)
